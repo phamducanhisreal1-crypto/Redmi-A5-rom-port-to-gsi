@@ -1,5 +1,5 @@
 
-name: Prepare Redmi A5 System Image
+name: Link to GSI Generator
 
 on:
   workflow_dispatch:
@@ -9,24 +9,27 @@ on:
         required: true
         type: choice
         options:
-          - HyperOS
+          - OneUI
+          - Pixel
           - MIUIGeneric
+          - HyperOS
+          - HMD
 
 jobs:
-  Prepare:
+  Link2GSI:
     runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          fetch-depth: 0
           submodules: false
 
-      - name: Disable Broken Submodule Metadata
+      - name: Clone Firmware Extractor
         run: |
-          rm -f .gitmodules
           rm -rf Tools/Firmware_extractor
+          git clone https://github.com/erfanoabdi/Firmware_extractor.git Tools/Firmware_extractor
 
       - name: Free Disk Space
         uses: jlumbroso/free-disk-space@main
@@ -39,37 +42,79 @@ jobs:
           docker-images: true
           swap-storage: true
 
-      - name: Install Dependencies
+      - name: Install System Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y e2fsprogs file
-          sudo python3 -m pip install --break-system-packages gdown
+          sudo apt-get install -y \
+            unace unrar zip unzip p7zip-full sharutils rar \
+            uudeview mpack arj cabextract rename liblzma-dev \
+            python3-pip python3-protobuf brotli lz4 \
+            protobuf-compiler git gawk e2fsprogs file wget xz-utils
 
-      - name: Download and Validate System Image
+      - name: Install Python Dependencies
+        run: |
+          sudo python3 -m pip install --break-system-packages \
+            backports.lzma protobuf twrpdtgen extract-dtb \
+            pycryptodome gdown
+
+      - name: Download Redmi A5 EXT4 System
         run: |
           set -euo pipefail
 
           gdown "https://drive.google.com/uc?id=1RIiyxNCfuj0SPX1AtDGY9LBq0Jic76VM" \
             -O system.img
 
-          echo "===== FILE INFO ====="
+          echo "===== IMAGE VALIDATION ====="
           file system.img
           ls -lh system.img
 
-          if ! file system.img | grep -qi ext4; then
-            echo "::error::Downloaded file is not recognized as EXT4"
+          FS_TYPE=$(blkid -o value -s TYPE system.img)
+          if [[ "$FS_TYPE" != "ext4" ]]; then
+            echo "::error::Expected EXT4, got $FS_TYPE"
             exit 1
           fi
 
-          echo "===== EXT4 INFORMATION ====="
-          dumpe2fs -h system.img | head -30
+          e2fsck -fn system.img
+          dumpe2fs -h system.img | head -25
 
-          echo "===== IMAGE VALIDATED ====="
+      - name: Run LinkToGSI
+        run: |
+          set -euo pipefail
+          sudo bash LinkToGSI.sh "$(pwd)/system.img" "${{ inputs.rom_type }}"
 
-      - name: Upload System Image
+      - name: Compress GSI
+        if: success()
+        run: |
+          set -e
+          if [ ! -d Output ]; then
+            echo "::error::Output directory not found"
+            exit 1
+          fi
+
+          sudo chown -R "$USER:$USER" Output
+          cd Output
+
+          echo "===== GSI OUTPUT BEFORE COMPRESSION ====="
+          ls -lh
+
+          find . -maxdepth 1 -type f -name '*.img' -print0 |
+            while IFS= read -r -d '' f; do
+              xz -4 -T0 -v "$f"
+            done
+
+          echo "===== FINAL OUTPUT ====="
+          ls -lh
+
+      - name: Upload GSI Artifacts
         uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: Redmi-A5-System-EXT4
-          path: system.img
-          if-no-files-found: error
+          name: GSI-${{ inputs.rom_type }}-Build
+          path: |
+            Output/*.img
+            Output/*.img.xz
+            Output/*.txt
+            Output/*.log
+          if-no-files-found: warn
           compression-level: 0
+```
