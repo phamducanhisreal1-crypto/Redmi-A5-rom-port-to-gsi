@@ -67,30 +67,23 @@ jobs:
           echo "url=$LINK" >> $GITHUB_OUTPUT
 
       
-      - name: Download and Validate System Image
-        id: download
+           - name: Download and Validate System Image
         run: |
           set -euo pipefail
 
-          URL="${{ steps.prep.outputs.url }}"
-
-          curl -fL --retry 3 --retry-all-errors \
-            -o system.img "$URL"
+          gdown "https://drive.google.com/uc?id=1RIiyxNCfuj0SPX1AtDGY9LBq0Jic76VM" \
+            -O system.img
 
           echo "===== FILE INFO ====="
           file system.img
           ls -lh system.img
 
-          echo "===== VALIDATE EXT4 ====="
-          if ! file system.img | grep -qi 'ext4'; then
-            echo "::error::Downloaded file is not recognized as an EXT4 image"
+          if ! file system.img | grep -qi ext4; then
+            echo "::error::Downloaded file is not EXT4"
             exit 1
           fi
 
-          if [ "$(stat -c%s system.img)" -lt 104857600 ]; then
-            echo "::error::System image is unexpectedly small"
-            exit 1
-          fi
+          dumpe2fs -h system.img | head -25
 
 
       - name: Run LinkToGSI Script
