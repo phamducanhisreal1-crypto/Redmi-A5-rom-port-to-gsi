@@ -66,17 +66,32 @@ jobs:
           fi
           echo "url=$LINK" >> $GITHUB_OUTPUT
 
-      - name: Download Firmware
+      
+      - name: Download and Validate System Image
         id: download
         run: |
-          wget -q -O firmware.zip "${{ steps.prep.outputs.url }}"
-          if [ -f firmware.zip ]; then
-            echo "Download Successful."
-            du -h firmware.zip
-          else
-            echo "Download Failed."
+          set -euo pipefail
+
+          URL="${{ steps.prep.outputs.url }}"
+
+          curl -fL --retry 3 --retry-all-errors \
+            -o system.img "$URL"
+
+          echo "===== FILE INFO ====="
+          file system.img
+          ls -lh system.img
+
+          echo "===== VALIDATE EXT4 ====="
+          if ! file system.img | grep -qi 'ext4'; then
+            echo "::error::Downloaded file is not recognized as an EXT4 image"
             exit 1
           fi
+
+          if [ "$(stat -c%s system.img)" -lt 104857600 ]; then
+            echo "::error::System image is unexpectedly small"
+            exit 1
+          fi
+
 
       - name: Run LinkToGSI Script
         run: |
