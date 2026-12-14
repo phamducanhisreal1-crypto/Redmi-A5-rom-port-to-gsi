@@ -117,4 +117,3 @@ jobs:
             Output/*.log
           if-no-files-found: warn
           compression-level: 0
-```
