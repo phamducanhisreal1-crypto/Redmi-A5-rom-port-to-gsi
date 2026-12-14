@@ -77,14 +77,16 @@ jobs:
           e2fsck -fn system.img
           dumpe2fs -h system.img | head -25
 
-      - name: Run LinkToGSI
+            - name: Run LinkToGSI
+        continue-on-error: true
         run: |
-        continue-on-error: set -euo pipefail
+          set -euo pipefail
+          echo "===== START LINK2GSI ====="
           sudo bash LinkToGSI.sh "$(pwd)/system.img" "${{ inputs.rom_type }}"
-
+          echo "===== LINK2GSI FINISHED ====="
       - name: Compress GSI
         if: success()
-        run: |
+        run: 
           set -e
           if [ ! -d Output ]; then
             echo "::error::Output directory not found"
