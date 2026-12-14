@@ -77,17 +77,18 @@ jobs:
           e2fsck -fn system.img
           dumpe2fs -h system.img | head -25
 
-            - name: Run LinkToGSI
+             - name: Run LinkToGSI
         continue-on-error: true
         run: |
           set -euo pipefail
           echo "===== START LINK2GSI ====="
           sudo bash LinkToGSI.sh "$(pwd)/system.img" "${{ inputs.rom_type }}"
           echo "===== LINK2GSI FINISHED ====="
+
       - name: Compress GSI
         if: success()
-        run: 
-          set -e
+        run: |
+          set -euo pipefail
           if [ ! -d Output ]; then
             echo "::error::Output directory not found"
             exit 1
@@ -106,16 +107,3 @@ jobs:
 
           echo "===== FINAL OUTPUT ====="
           ls -lh
-
-      - name: Upload GSI Artifacts
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: GSI-${{ inputs.rom_type }}-Build
-          path: |
-            Output/*.img
-            Output/*.img.xz
-            Output/*.txt
-            Output/*.log
-          if-no-files-found: warn
-          compression-level: 0
