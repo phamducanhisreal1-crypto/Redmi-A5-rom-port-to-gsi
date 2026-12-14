@@ -1,37 +1,32 @@
-name: Link to GSI Generator
+
+name: Prepare Redmi A5 System Image
 
 on:
   workflow_dispatch:
     inputs:
-      firmware_link:
-        description: 'Stock Firmware Link (Direct Download/Wget)'
-        required: true
       rom_type:
         description: 'ROM Type'
         required: true
         type: choice
         options:
-          - OneUI
-          - Pixel
-          - MIUIGeneric
           - HyperOS
-          - HMD
+          - MIUIGeneric
 
 jobs:
-  Link2GSI:
+  Prepare:
     runs-on: ubuntu-24.04
-    
+
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
-          submodules: false # We handle this manually
+          fetch-depth: 1
+          submodules: false
 
-      - name: Fix Broken Submodule (Manual Clone)
+      - name: Disable Broken Submodule Metadata
         run: |
+          rm -f .gitmodules
           rm -rf Tools/Firmware_extractor
-          git clone https://github.com/erfanoabdi/Firmware_extractor.git Tools/Firmware_extractor
 
       - name: Free Disk Space
         uses: jlumbroso/free-disk-space@main
@@ -44,30 +39,13 @@ jobs:
           docker-images: true
           swap-storage: true
 
-      - name: Install System Dependencies
+      - name: Install Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            unace unrar zip unzip p7zip-full sharutils rar \
-            uudeview mpack arj cabextract rename liblzma-dev \
-            python3-pip python3-protobuf brotli lz4 \
-            protobuf-compiler git gawk
+          sudo apt-get install -y e2fsprogs file
+          sudo python3 -m pip install --break-system-packages gdown
 
-      - name: Install Python Dependencies
-        run: |
-          sudo python3 -m pip install --break-system-packages \
-            backports.lzma protobuf twrpdtgen extract-dtb pycryptodome
-      - name: Prepare and Clean URL
-        id: prep
-        run: |
-          LINK="${{ inputs.firmware_link }}"
-          if [[ "$LINK" == *"google.com/url"* ]]; then
-             LINK=$(echo "$LINK" | grep -oP 'q=\K[^&]*' | python3 -c "import sys, urllib.parse; print(urllib.parse.unquote(sys.stdin.read().strip()))")
-          fi
-          echo "url=$LINK" >> $GITHUB_OUTPUT
-
-      
-           - name: Download and Validate System Image
+      - name: Download and Validate System Image
         run: |
           set -euo pipefail
 
@@ -79,41 +57,19 @@ jobs:
           ls -lh system.img
 
           if ! file system.img | grep -qi ext4; then
-            echo "::error::Downloaded file is not EXT4"
+            echo "::error::Downloaded file is not recognized as EXT4"
             exit 1
           fi
 
-          dumpe2fs -h system.img | head -25
+          echo "===== EXT4 INFORMATION ====="
+          dumpe2fs -h system.img | head -30
 
+          echo "===== IMAGE VALIDATED ====="
 
-      - name: Run LinkToGSI Script
-        run: |
-          chmod +x LinkToGSI.sh
-          sudo bash LinkToGSI.sh "$(pwd)/firmware.zip" "${{ inputs.rom_type }}"
-
-      - name: Compress GSI (with Fallback)
-        run: |
-          cd Output || exit 1
-          
-          # 1. Take ownership from root (Fixes Permission Denied)
-          sudo chown -R $USER:$USER .
-          
-          echo "Attempting compression..."
-          
-          # 2. Compress with xz -4 (Safe for RAM)
-          # '|| true' ensures the workflow doesn't stop if compression fails
-          xz -4 -T0 -v *.img || true
-          
-          echo "Compression step done. Checking files..."
-          ls -lh
-
-      - name: Upload GSI Artifacts
+      - name: Upload System Image
         uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: GSI-${{ inputs.rom_type }}-Build
-          # 3. Wildcard matches .img (raw) OR .img.xz (compressed)
-          path: |
-            Output/*.img*
-            Output/*.txt
-            Output/*.log
+          name: Redmi-A5-System-EXT4
+          path: system.img
+          if-no-files-found: error
+          compression-level: 0
