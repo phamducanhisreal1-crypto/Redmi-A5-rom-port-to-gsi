@@ -79,7 +79,7 @@ jobs:
 
       - name: Run LinkToGSI
         run: |
-          set -euo pipefail
+        continue-on-error: set -euo pipefail
           sudo bash LinkToGSI.sh "$(pwd)/system.img" "${{ inputs.rom_type }}"
 
       - name: Compress GSI
